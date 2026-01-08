@@ -1,10 +1,8 @@
 """
 Rock–Paper–Scissors–Plus
-AI Game Referee using Google ADK
+AI Game Referee (Google ADK)
 
-NOTE:
-- The agent + tools are the actual submission.
-- The CLI loop at the bottom is ONLY for local testing.
+Core game logic + agent + intelligent bot strategy.
 """
 
 from typing import Dict, Literal
@@ -18,7 +16,7 @@ from google.adk.agents import Agent
 def create_initial_state() -> Dict:
     """
     Creates the initial game state.
-    State persists across turns and is NOT stored only in prompts.
+    State persists across turns and is NOT stored in prompts.
     """
     return {
         "round": 1,
@@ -27,16 +25,14 @@ def create_initial_state() -> Dict:
         "user_bomb_used": False,
         "bot_bomb_used": False,
         "game_over": False,
+        "user_move_history": [],  # Track user behavior
     }
 
 
 # ======================================================
-# TOOLS
+# TOOLS / GAME LOGIC
 # ======================================================
 def validate_move(move: str, state: Dict) -> Dict:
-    """
-    Validates the user's move and enforces bomb constraints.
-    """
     valid_moves = ["rock", "paper", "scissors", "bomb"]
 
     if move not in valid_moves:
@@ -49,10 +45,6 @@ def validate_move(move: str, state: Dict) -> Dict:
 
 
 def resolve_round(user_move: str, bot_move: str) -> Literal["user", "bot", "draw"]:
-    """
-    Determines the winner of a round.
-    Pure logic only (no state mutation).
-    """
     if user_move == bot_move:
         return "draw"
 
@@ -81,8 +73,11 @@ def update_game_state(
     winner: str,
 ) -> Dict:
     """
-    Updates scores, bomb usage, round count, and game termination.
+    Mutates game state after each round.
     """
+
+    # Track user behavior
+    state["user_move_history"].append(user_move)
 
     if user_move == "bomb":
         state["user_bomb_used"] = True
@@ -103,8 +98,46 @@ def update_game_state(
 
 
 # ======================================================
-# AGENT (SUBMISSION CORE)
+# ADVANCED BOT STRATEGY
 # ======================================================
+def choose_bot_move(state: Dict) -> str:
+    """
+    Intelligent bot strategy:
+    - Counters repeated user patterns
+    - Uses bomb strategically in final round if losing
+    - Falls back to safe random play
+    """
+
+    counters = {
+        "rock": "paper",
+        "paper": "scissors",
+        "scissors": "rock",
+    }
+
+    history = state["user_move_history"]
+
+    # Pattern detection: counter repeated move
+    if len(history) >= 2 and history[-1] == history[-2]:
+        return counters.get(history[-1], "rock")
+
+    # Strategic bomb usage: final round & losing
+    if (
+        not state["bot_bomb_used"]
+        and state["round"] == 3
+        and state["bot_score"] < state["user_score"]
+    ):
+        return "bomb"
+
+    # Safe fallback
+    return random.choice(["rock", "paper", "scissors"])
+
+
+# ======================================================
+# AGENT
+# ======================================================
+# NOTE:
+# This agent is designed to run inside an ADK-managed conversational loop.
+# Backend/UI layers are demonstration-only; all correctness lives here.
 referee_agent = Agent(
     name="RPSPlusReferee",
     tools=[
@@ -113,47 +146,3 @@ referee_agent = Agent(
         update_game_state,
     ],
 )
-
-
-# ======================================================
-# OPTIONAL CLI TEST LOOP (FOR LOCAL TESTING ONLY)
-# ======================================================
-if __name__ == "__main__":
-    state = create_initial_state()
-
-    print("Welcome to Rock–Paper–Scissors–Plus")
-    print("Valid moves: rock, paper, scissors, bomb (once per game)")
-    print("Best of 3 rounds\n")
-
-    while not state["game_over"]:
-        print(f"--- Round {state['round']} ---")
-        user_move = input("Your move: ").strip().lower()
-
-        validation = validate_move(user_move, state)
-        if not validation["valid"]:
-            print(f"Invalid move: {validation['reason']}")
-            state["round"] += 1
-            if state["round"] > 3:
-                state["game_over"] = True
-            print()
-            continue
-
-        bot_move = random.choice(["rock", "paper", "scissors", "bomb"])
-        if bot_move == "bomb" and state["bot_bomb_used"]:
-            bot_move = random.choice(["rock", "paper", "scissors"])
-
-        winner = resolve_round(user_move, bot_move)
-        state = update_game_state(state, user_move, bot_move, winner)
-
-        print(f"You played: {user_move}")
-        print(f"Bot played: {bot_move}")
-        print(f"Round result: {winner}")
-        print(f"Score → You: {state['user_score']} | Bot: {state['bot_score']}\n")
-
-    print("Game Over!")
-    if state["user_score"] > state["bot_score"]:
-        print("Final Result: You win 🎉")
-    elif state["bot_score"] > state["user_score"]:
-        print("Final Result: Bot wins 🤖")
-    else:
-        print("Final Result: It's a draw 🤝")
