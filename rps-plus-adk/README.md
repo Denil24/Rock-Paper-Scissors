@@ -95,3 +95,6 @@ rps-plus-adk/
 │ └── style.css
 ├── requirements.txt
 └── README.md
+
+Output
+<img width="989" height="970" alt="image" src="https://github.com/user-attachments/assets/6de62ac2-8d24-4dc9-8642-32c547ff3cfd" />
